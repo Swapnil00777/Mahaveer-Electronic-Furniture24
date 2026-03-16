@@ -14,6 +14,7 @@
    ──────────────────────────────────────────────────────────── */
 const JSONBIN_SECRET   = "$2a$10$RnVRiRdiU9Nu16PPFyRDfudWqTlOTYAnIFL8VSwJElZ5lAdWLgobe";
 const JSONBIN_BASE_URL = "https://api.jsonbin.io/v3/b";
+const JSONBIN_BIN_ID_DEFAULT = "69b85aedaa77b81da9ee1107"; // pre-filled bin id
 
 /* ─── OTHER KEYS ─────────────────────────────────────────────── */
 const ADMIN_PASSWORD_KEY = "mahaveer_admin_pw";
@@ -88,7 +89,7 @@ const DEFAULT_PRODUCTS = [
    ═══════════════════════════════════════════════════════════════ */
 
 function getBinId() {
-  return localStorage.getItem(BIN_ID_KEY) || "";
+  return localStorage.getItem(BIN_ID_KEY) || JSONBIN_BIN_ID_DEFAULT;
 }
 
 function saveBinId(id) {

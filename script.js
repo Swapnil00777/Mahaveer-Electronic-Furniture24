@@ -12,7 +12,7 @@
    4. Leave JSONBIN_BIN_ID empty on first run — it auto-creates
    ──────────────────────────────────────────────────────────── */
 const JSONBIN_SECRET  = "$2a$10$RnVRiRdiU9Nu16PPFyRDfudWqTlOTYAnIFL8VSwJElZ5lAdWLgobe";
-const JSONBIN_BIN_ID  = "YOUR_BIN_ID_HERE";        // ← Auto-filled after first admin save
+const JSONBIN_BIN_ID  = "69b85aedaa77b81da9ee1107";
 
 const SHOP_PHONE           = "84218888476";
 const PRODUCTS_STORAGE_KEY = "mahaveer_products";  // localStorage fallback key
