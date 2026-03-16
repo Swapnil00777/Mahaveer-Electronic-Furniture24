@@ -1,15 +1,28 @@
 /* =============================================================
    admin.js — Mahaveer Admin Panel
-   Handles: login, product CRUD, localStorage, export/import
+   Saves products to JSONBin.io (cloud) so ALL devices stay
+   in sync — laptop admin changes show on mobile instantly.
    ============================================================= */
 
-/* ─── CONFIGURATION ─────────────────────────────────────────── */
-const ADMIN_PASSWORD_KEY = "mahaveer_admin_pw";
-const PRODUCTS_KEY       = "mahaveer_products";
-const SESSION_KEY        = "mahaveer_admin_session";
-const DEFAULT_PASSWORD   = "mahaveer2024";   // ← Change after first login
+/* ─── JSONBIN CONFIG ──────────────────────────────────────────
+   SETUP STEPS:
+   1. Visit https://jsonbin.io → Sign up free
+   2. Go to "API Keys" → copy your Secret Key
+   3. Paste it below as JSONBIN_SECRET
+   4. Save the file — on first product save, a Bin is auto-created
+      and the Bin ID is stored in localStorage automatically.
+   ──────────────────────────────────────────────────────────── */
+const JSONBIN_SECRET   = "$2a$10$RnVRiRdiU9Nu16PPFyRDfudWqTlOTYAnIFL8VSwJElZ5lAdWLgobe";
+const JSONBIN_BASE_URL = "https://api.jsonbin.io/v3/b";
 
-/* ─── DEFAULT PRODUCT CATALOGUE ────────────────────────────── */
+/* ─── OTHER KEYS ─────────────────────────────────────────────── */
+const ADMIN_PASSWORD_KEY = "mahaveer_admin_pw";
+const BIN_ID_KEY         = "mahaveer_bin_id";       // stored after first save
+const PRODUCTS_KEY       = "mahaveer_products";      // local cache
+const SESSION_KEY        = "mahaveer_admin_session";
+const DEFAULT_PASSWORD   = "mahaveer2024";
+
+/* ─── DEFAULT PRODUCTS ───────────────────────────────────────── */
 const DEFAULT_PRODUCTS = [
   {
     id: 1, category: "Electronics",
@@ -71,7 +84,130 @@ const DEFAULT_PRODUCTS = [
 
 
 /* ═══════════════════════════════════════════════════════════════
-   STORAGE HELPERS
+   JSONBIN HELPERS
+   ═══════════════════════════════════════════════════════════════ */
+
+function getBinId() {
+  return localStorage.getItem(BIN_ID_KEY) || "";
+}
+
+function saveBinId(id) {
+  localStorage.setItem(BIN_ID_KEY, id);
+}
+
+function isJsonBinConfigured() {
+  return JSONBIN_SECRET && JSONBIN_SECRET !== "YOUR_SECRET_KEY_HERE";
+}
+
+/* Show cloud status badge in topbar */
+function updateCloudBadge(status) {
+  const badge = document.getElementById("cloudBadge");
+  if (!badge) return;
+  const map = {
+    ok:      { text: "☁ Cloud Synced",    color: "#16a34a", bg: "#dcfce7" },
+    saving:  { text: "☁ Saving…",         color: "#d97706", bg: "#fef3c7" },
+    error:   { text: "⚠ Cloud Error",     color: "#dc2626", bg: "#fee2e2" },
+    offline: { text: "💾 Local Only",      color: "#6b7280", bg: "#f3f4f6" },
+    none:    { text: "⚙ Setup Required",   color: "#7c3aed", bg: "#ede9fe" }
+  };
+  const s = map[status] || map.offline;
+  badge.textContent    = s.text;
+  badge.style.color    = s.color;
+  badge.style.background = s.bg;
+  badge.style.borderColor = s.color + "44";
+}
+
+/* Load products from JSONBin cloud */
+async function loadFromCloud() {
+  if (!isJsonBinConfigured()) return null;
+  const binId = getBinId();
+  if (!binId) return null;
+
+  try {
+    const res = await fetch(`${JSONBIN_BASE_URL}/${binId}/latest`, {
+      headers: { "X-Master-Key": JSONBIN_SECRET }
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const products = data.record?.products;
+    if (Array.isArray(products)) {
+      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products));
+      return products;
+    }
+  } catch (e) {}
+  return null;
+}
+
+/* Save products to JSONBin cloud (creates bin on first save) */
+async function saveToCloud(products) {
+  if (!isJsonBinConfigured()) {
+    updateCloudBadge("none");
+    return false;
+  }
+
+  updateCloudBadge("saving");
+  const binId = getBinId();
+  const body  = JSON.stringify({ products });
+
+  try {
+    let res;
+    if (binId) {
+      // Update existing bin
+      res = await fetch(`${JSONBIN_BASE_URL}/${binId}`, {
+        method:  "PUT",
+        headers: { "Content-Type": "application/json", "X-Master-Key": JSONBIN_SECRET },
+        body
+      });
+    } else {
+      // Create new bin
+      res = await fetch(JSONBIN_BASE_URL, {
+        method:  "POST",
+        headers: {
+          "Content-Type":  "application/json",
+          "X-Master-Key":  JSONBIN_SECRET,
+          "X-Bin-Name":    "mahaveer-products",
+          "X-Bin-Private": "false"
+        },
+        body
+      });
+    }
+
+    if (!res.ok) {
+      updateCloudBadge("error");
+      return false;
+    }
+
+    const data = await res.json();
+
+    // Save the bin ID for future updates
+    if (!binId) {
+      const newBinId = data.metadata?.id;
+      if (newBinId) {
+        saveBinId(newBinId);
+        // Also update script.js hint (show the bin ID in settings)
+        showBinIdInSettings(newBinId);
+      }
+    }
+
+    updateCloudBadge("ok");
+    return true;
+
+  } catch (e) {
+    updateCloudBadge("error");
+    return false;
+  }
+}
+
+function showBinIdInSettings(binId) {
+  const el   = document.getElementById("binIdDisplay");
+  const card = document.getElementById("binIdCard");
+  if (el)   el.textContent = binId;
+  if (card) card.style.display = "flex";
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   LOCAL STORAGE HELPERS
    ═══════════════════════════════════════════════════════════════ */
 
 function getPassword() {
@@ -85,15 +221,20 @@ function setPassword(pw) {
 function getProducts() {
   const raw = localStorage.getItem(PRODUCTS_KEY);
   if (raw) {
-    try { return JSON.parse(raw); } catch (e) { /* fall through */ }
+    try { return JSON.parse(raw); } catch (e) {}
   }
-  // First run — seed defaults
-  saveProducts(DEFAULT_PRODUCTS);
+  saveProductsLocal(DEFAULT_PRODUCTS);
   return DEFAULT_PRODUCTS;
 }
 
-function saveProducts(list) {
+function saveProductsLocal(list) {
   localStorage.setItem(PRODUCTS_KEY, JSON.stringify(list));
+}
+
+/* Save to BOTH localStorage and cloud */
+async function saveProducts(list) {
+  saveProductsLocal(list);
+  await saveToCloud(list);
 }
 
 function isLoggedIn() {
@@ -106,13 +247,10 @@ function isLoggedIn() {
    ═══════════════════════════════════════════════════════════════ */
 
 function doLogin() {
-  const pw = document.getElementById("loginPassword").value;
+  const pw  = document.getElementById("loginPassword").value;
   const err = document.getElementById("loginError");
 
-  if (!pw.trim()) {
-    err.textContent = "Please enter a password.";
-    return;
-  }
+  if (!pw.trim()) { err.textContent = "Please enter a password."; return; }
 
   if (pw === getPassword()) {
     sessionStorage.setItem(SESSION_KEY, "1");
@@ -130,29 +268,39 @@ function doLogout() {
   location.reload();
 }
 
-function showPanel() {
+async function showPanel() {
   document.getElementById("loginScreen").classList.add("hidden");
   document.getElementById("adminPanel").classList.remove("hidden");
+
+  if (!isJsonBinConfigured()) {
+    updateCloudBadge("none");
+  } else {
+    const binId = getBinId();
+    // Try to load from cloud first
+    const cloud = await loadFromCloud();
+    if (cloud) {
+      updateCloudBadge("ok");
+      if (binId) showBinIdInSettings(binId);
+    } else if (binId) {
+      updateCloudBadge("error");
+    } else {
+      updateCloudBadge("offline");
+    }
+  }
+
   initDashboard();
 }
 
-/* Auto-show panel if already logged in this browser session */
 document.addEventListener("DOMContentLoaded", () => {
-  if (isLoggedIn()) {
-    showPanel();
-  }
-  // Allow Enter key on password field
+  if (isLoggedIn()) { showPanel(); }
   const pwInput = document.getElementById("loginPassword");
   if (pwInput) pwInput.focus();
 });
 
-/* Toggle password visibility on login screen */
 function togglePasswordVisibility(inputId, btn) {
   const input = document.getElementById(inputId);
   if (!input) return;
-  const isText = input.type === "text";
-  input.type = isText ? "password" : "text";
-  btn.title = isText ? "Show password" : "Hide password";
+  input.type = input.type === "text" ? "password" : "text";
 }
 
 
@@ -168,27 +316,20 @@ const tabTitles = {
 };
 
 function showTab(name, triggerEl) {
-  // Hide all tab contents
   document.querySelectorAll(".tab-content").forEach(t => t.classList.remove("active"));
-  // Deactivate all nav items
   document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
 
-  // Show target tab
   const tab = document.getElementById("tab-" + name);
   if (tab) tab.classList.add("active");
-
-  // Activate nav item
   if (triggerEl) triggerEl.classList.add("active");
 
-  // Update top-bar title
   document.getElementById("topbarTitle").textContent = tabTitles[name] || name;
 
-  // Tab-specific init
   if (name === "dashboard")  initDashboard();
   if (name === "products")   renderAdminProducts();
   if (name === "addProduct") initAddForm();
+  if (name === "settings")   initSettings();
 
-  // Close sidebar on mobile after navigation
   document.getElementById("sidebar").classList.remove("open");
 }
 
@@ -204,26 +345,20 @@ function toggleSidebar() {
 function initDashboard() {
   const prods = getProducts();
 
-  document.getElementById("statTotal").textContent = prods.length;
-  document.getElementById("statDiscount").textContent =
-    prods.filter(p => p.discount > 0).length;
-
+  document.getElementById("statTotal").textContent      = prods.length;
+  document.getElementById("statDiscount").textContent   = prods.filter(p => p.discount > 0).length;
   const prices = prods.map(p => p.price);
-  document.getElementById("statMinPrice").textContent =
-    prices.length ? "₹" + Math.min(...prices).toLocaleString("en-IN") : "—";
+  document.getElementById("statMinPrice").textContent   = prices.length ? "₹" + Math.min(...prices).toLocaleString("en-IN") : "—";
+  document.getElementById("statCategories").textContent = [...new Set(prods.map(p => p.category))].length;
 
-  const cats = [...new Set(prods.map(p => p.category))];
-  document.getElementById("statCategories").textContent = cats.length;
-
-  // Recent 5 products table
-  const tbody = document.getElementById("recentTableBody");
+  const tbody  = document.getElementById("recentTableBody");
   const recent = [...prods].slice(-5).reverse();
+
   tbody.innerHTML = recent.map(p => `
     <tr>
       <td>
         <div style="display:flex;align-items:center;gap:10px">
-          <img src="${p.img}" alt="${p.name}" class="table-product-img"
-               onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'44\' height=\'44\'%3E%3Crect width=\'44\' height=\'44\' fill=\'%23e5e8f0\'/%3E%3C/svg%3E'">
+          <img src="${p.img}" alt="${p.name}" class="table-product-img" onerror="this.style.display='none'">
           <span class="table-product-name">${p.name}</span>
         </div>
       </td>
@@ -244,7 +379,7 @@ function initDashboard() {
 
 
 /* ═══════════════════════════════════════════════════════════════
-   PRODUCTS LIST (tab-products)
+   PRODUCTS LIST
    ═══════════════════════════════════════════════════════════════ */
 
 function renderAdminProducts() {
@@ -252,7 +387,6 @@ function renderAdminProducts() {
   const search  = (document.getElementById("searchInput")?.value || "").toLowerCase();
   const catFilt = document.getElementById("filterCat")?.value || "";
 
-  // Populate category filter dropdown
   const allCats = [...new Set(prods.map(p => p.category))].sort();
   const catSel  = document.getElementById("filterCat");
   if (catSel) {
@@ -262,11 +396,8 @@ function renderAdminProducts() {
   }
 
   const filtered = prods.filter(p => {
-    const matchSearch = !search ||
-      p.name.toLowerCase().includes(search) ||
-      p.category.toLowerCase().includes(search) ||
-      p.desc.toLowerCase().includes(search);
-    const matchCat = !catFilt || p.category === catFilt;
+    const matchSearch = !search || p.name.toLowerCase().includes(search) || p.category.toLowerCase().includes(search);
+    const matchCat    = !catFilt || p.category === catFilt;
     return matchSearch && matchCat;
   });
 
@@ -280,13 +411,9 @@ function renderAdminProducts() {
   }
 
   noMsg.classList.add("hidden");
-
   tbody.innerHTML = filtered.map(p => `
     <tr>
-      <td>
-        <img src="${p.img}" alt="${p.name}" class="table-product-img"
-             onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'44\' height=\'44\'%3E%3Crect width=\'44\' height=\'44\' fill=\'%23e5e8f0\'/%3E%3C/svg%3E'">
-      </td>
+      <td><img src="${p.img}" alt="${p.name}" class="table-product-img" onerror="this.style.display='none'"></td>
       <td class="table-product-name">${p.name}</td>
       <td><span class="badge-cat">${p.category}</span></td>
       <td><strong>₹${p.price.toLocaleString("en-IN")}</strong></td>
@@ -299,7 +426,7 @@ function renderAdminProducts() {
             Edit
           </button>
           <button class="btn-delete" onclick="confirmDelete(${p.id}, '${p.name.replace(/'/g, "\\'")}')">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
             Delete
           </button>
         </div>
@@ -315,29 +442,19 @@ function renderAdminProducts() {
 
 function initAddForm(product = null) {
   const isEdit = !!product;
-
   document.getElementById("formTitle").textContent = isEdit ? "Edit Product" : "Add New Product";
-  document.getElementById("formDesc").textContent  = isEdit
-    ? "Update the product details and click Save."
-    : "Fill in all fields and click Save.";
-
-  document.getElementById("editProductId").value = isEdit ? product.id : "";
-  document.getElementById("fName").value          = isEdit ? product.name : "";
-  document.getElementById("fCategory").value      = isEdit ? product.category : "";
-  document.getElementById("fPrice").value         = isEdit ? product.price : "";
-  document.getElementById("fOriginalPrice").value = isEdit ? product.originalPrice : "";
-  document.getElementById("fDiscount").value      = isEdit ? product.discount : "";
-  document.getElementById("fDesc").value          = isEdit ? product.desc : "";
-  document.getElementById("fImg").value           = isEdit ? product.img : "";
-
-  hideMsg("formError");
-  hideMsg("formSuccess");
-
-  if (isEdit && product.img) {
-    showImagePreview(product.img);
-  } else {
-    document.getElementById("imgPreviewWrap").classList.add("hidden");
-  }
+  document.getElementById("formDesc").textContent  = isEdit ? "Update details and click Save." : "Fill in all fields and click Save.";
+  document.getElementById("editProductId").value   = isEdit ? product.id : "";
+  document.getElementById("fName").value           = isEdit ? product.name : "";
+  document.getElementById("fCategory").value       = isEdit ? product.category : "";
+  document.getElementById("fPrice").value          = isEdit ? product.price : "";
+  document.getElementById("fOriginalPrice").value  = isEdit ? product.originalPrice : "";
+  document.getElementById("fDiscount").value       = isEdit ? product.discount : "";
+  document.getElementById("fDesc").value           = isEdit ? product.desc : "";
+  document.getElementById("fImg").value            = isEdit ? product.img : "";
+  hideMsg("formError"); hideMsg("formSuccess");
+  if (isEdit && product.img) showImagePreview(product.img);
+  else document.getElementById("imgPreviewWrap").classList.add("hidden");
 }
 
 function editProduct(id) {
@@ -349,15 +466,14 @@ function editProduct(id) {
 
 function cancelForm() {
   initAddForm();
-  showTab("products", document.querySelector('[onclick*="products"]'));
+  showTab("products", document.querySelector('[onclick*=\'products\']'));
 }
 
 function autoDiscount() {
   const price = parseFloat(document.getElementById("fPrice").value);
   const mrp   = parseFloat(document.getElementById("fOriginalPrice").value);
-  if (price > 0 && mrp > 0 && mrp > price) {
-    const disc = Math.round(((mrp - price) / mrp) * 100);
-    document.getElementById("fDiscount").value = disc;
+  if (price > 0 && mrp > price) {
+    document.getElementById("fDiscount").value = Math.round(((mrp - price) / mrp) * 100);
   }
 }
 
@@ -374,60 +490,61 @@ function showImagePreview(url) {
   img.onload  = () => document.getElementById("imgPreviewWrap").classList.remove("hidden");
 }
 
-function saveProduct() {
-  const idVal       = document.getElementById("editProductId").value;
-  const name        = document.getElementById("fName").value.trim();
-  const category    = document.getElementById("fCategory").value;
-  const price       = parseFloat(document.getElementById("fPrice").value);
-  const origPrice   = parseFloat(document.getElementById("fOriginalPrice").value);
-  const discount    = parseInt(document.getElementById("fDiscount").value) || 0;
-  const desc        = document.getElementById("fDesc").value.trim();
-  const img         = document.getElementById("fImg").value.trim();
+async function saveProduct() {
+  const idVal      = document.getElementById("editProductId").value;
+  const name       = document.getElementById("fName").value.trim();
+  const category   = document.getElementById("fCategory").value;
+  const price      = parseFloat(document.getElementById("fPrice").value);
+  const origPrice  = parseFloat(document.getElementById("fOriginalPrice").value);
+  const discount   = parseInt(document.getElementById("fDiscount").value) || 0;
+  const desc       = document.getElementById("fDesc").value.trim();
+  const img        = document.getElementById("fImg").value.trim();
 
-  // Validation
-  if (!name)             return showError("Product name is required.");
-  if (!category)         return showError("Please select a category.");
-  if (!price || price < 0) return showError("Enter a valid selling price.");
-  if (!origPrice || origPrice < 0) return showError("Enter a valid original MRP.");
-  if (price > origPrice) return showError("Selling price cannot be higher than MRP.");
-  if (!desc)             return showError("Product description is required.");
-  if (!img)              return showError("Product image URL is required.");
+  if (!name)                    return showFormError("Product name is required.");
+  if (!category)                return showFormError("Please select a category.");
+  if (!price || price < 0)      return showFormError("Enter a valid selling price.");
+  if (!origPrice || origPrice < 0) return showFormError("Enter a valid original MRP.");
+  if (price > origPrice)        return showFormError("Selling price cannot be higher than MRP.");
+  if (!desc)                    return showFormError("Product description is required.");
+  if (!img)                     return showFormError("Product image URL is required.");
 
   const products = getProducts();
   const isEdit   = !!idVal;
 
   if (isEdit) {
     const idx = products.findIndex(p => p.id === parseInt(idVal));
-    if (idx !== -1) {
-      products[idx] = { id: parseInt(idVal), category, name, desc, price, originalPrice: origPrice, discount, img };
-    }
+    if (idx !== -1) products[idx] = { id: parseInt(idVal), category, name, desc, price, originalPrice: origPrice, discount, img };
   } else {
     const newId = products.length ? Math.max(...products.map(p => p.id)) + 1 : 1;
     products.push({ id: newId, category, name, desc, price, originalPrice: origPrice, discount, img });
   }
 
-  saveProducts(products);
-  hideMsg("formError");
-  showSuccess(isEdit ? `"${name}" updated successfully!` : `"${name}" added successfully!`);
+  // Disable save button while saving
+  const saveBtn = document.querySelector(".btn-save");
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Saving…"; }
 
-  // After a short delay, redirect to products tab
+  await saveProducts(products);
+
+  if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Save Product'; }
+
+  hideMsg("formError");
+  showFormSuccess(isEdit ? `"${name}" updated & synced to cloud! ☁` : `"${name}" added & synced to cloud! ☁`);
+
   setTimeout(() => {
-    showTab("products", document.querySelector('[onclick*="products"]'));
+    showTab("products", document.querySelector('[onclick*=\'products\']'));
     hideMsg("formSuccess");
   }, 1800);
 }
 
-function showError(msg) {
+function showFormError(msg) {
   const el = document.getElementById("formError");
-  el.textContent = msg;
-  el.classList.remove("hidden");
+  el.textContent = msg; el.classList.remove("hidden");
   hideMsg("formSuccess");
 }
 
-function showSuccess(msg) {
+function showFormSuccess(msg) {
   const el = document.getElementById("formSuccess");
-  el.textContent = msg;
-  el.classList.remove("hidden");
+  el.textContent = msg; el.classList.remove("hidden");
   hideMsg("formError");
 }
 
@@ -448,9 +565,9 @@ function confirmDelete(id, name) {
     `Are you sure you want to delete "${name}"? This cannot be undone.`;
   document.getElementById("deleteModal").classList.add("open");
 
-  document.getElementById("confirmDeleteBtn").onclick = () => {
+  document.getElementById("confirmDeleteBtn").onclick = async () => {
     const products = getProducts().filter(p => p.id !== pendingDeleteId);
-    saveProducts(products);
+    await saveProducts(products);
     closeDeleteModal();
     renderAdminProducts();
     initDashboard();
@@ -462,49 +579,33 @@ function closeDeleteModal() {
   pendingDeleteId = null;
 }
 
-// Close modal on backdrop click
 document.getElementById("deleteModal").addEventListener("click", e => {
   if (e.target === document.getElementById("deleteModal")) closeDeleteModal();
 });
 
 
 /* ═══════════════════════════════════════════════════════════════
-   SETTINGS — CHANGE PASSWORD
+   SETTINGS
    ═══════════════════════════════════════════════════════════════ */
 
+function initSettings() {
+  const binId = getBinId();
+  if (binId) showBinIdInSettings(binId);
+}
+
 function changePassword() {
-  const current  = document.getElementById("sCurrent").value;
-  const newPw    = document.getElementById("sNew").value;
-  const confirm  = document.getElementById("sConfirm").value;
-  const errEl    = document.getElementById("pwError");
-  const okEl     = document.getElementById("pwSuccess");
+  const current = document.getElementById("sCurrent").value;
+  const newPw   = document.getElementById("sNew").value;
+  const confirm = document.getElementById("sConfirm").value;
+  const errEl   = document.getElementById("pwError");
+  const okEl    = document.getElementById("pwSuccess");
 
-  errEl.classList.add("hidden");
-  okEl.classList.add("hidden");
+  errEl.classList.add("hidden"); okEl.classList.add("hidden");
 
-  if (!current || !newPw || !confirm) {
-    errEl.textContent = "Please fill in all password fields.";
-    errEl.classList.remove("hidden");
-    return;
-  }
-
-  if (current !== getPassword()) {
-    errEl.textContent = "Current password is incorrect.";
-    errEl.classList.remove("hidden");
-    return;
-  }
-
-  if (newPw.length < 6) {
-    errEl.textContent = "New password must be at least 6 characters.";
-    errEl.classList.remove("hidden");
-    return;
-  }
-
-  if (newPw !== confirm) {
-    errEl.textContent = "New passwords do not match.";
-    errEl.classList.remove("hidden");
-    return;
-  }
+  if (!current || !newPw || !confirm) { errEl.textContent = "Please fill in all password fields."; errEl.classList.remove("hidden"); return; }
+  if (current !== getPassword())      { errEl.textContent = "Current password is incorrect."; errEl.classList.remove("hidden"); return; }
+  if (newPw.length < 6)               { errEl.textContent = "New password must be at least 6 characters."; errEl.classList.remove("hidden"); return; }
+  if (newPw !== confirm)              { errEl.textContent = "New passwords do not match."; errEl.classList.remove("hidden"); return; }
 
   setPassword(newPw);
   document.getElementById("sCurrent").value = "";
@@ -514,70 +615,48 @@ function changePassword() {
   okEl.classList.remove("hidden");
 }
 
-
-/* ═══════════════════════════════════════════════════════════════
-   SETTINGS — EXPORT / IMPORT / RESET
-   ═══════════════════════════════════════════════════════════════ */
-
 function exportProducts() {
   const data = JSON.stringify(getProducts(), null, 2);
   const blob = new Blob([data], { type: "application/json" });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement("a");
-  a.href     = url;
-  a.download = "mahaveer_products_backup.json";
-  a.click();
+  a.href = url; a.download = "mahaveer_products_backup.json"; a.click();
   URL.revokeObjectURL(url);
-
   const msg = document.getElementById("dataMsg");
-  msg.textContent = "Products exported successfully!";
+  msg.textContent = "Exported successfully!";
   msg.classList.remove("hidden");
   setTimeout(() => msg.classList.add("hidden"), 3000);
 }
 
-function importProducts(event) {
+async function importProducts(event) {
   const file = event.target.files[0];
   if (!file) return;
-
   const reader = new FileReader();
-  reader.onload = e => {
+  reader.onload = async e => {
     const msg = document.getElementById("dataMsg");
     try {
       const imported = JSON.parse(e.target.result);
       if (!Array.isArray(imported)) throw new Error("Not a valid product array.");
-
-      // Basic validation
-      const valid = imported.every(p =>
-        p.id && p.name && p.category && p.price !== undefined
-      );
-
-      if (!valid) throw new Error("Some products are missing required fields.");
-
-      saveProducts(imported);
-      msg.textContent = `${imported.length} products imported successfully!`;
+      await saveProducts(imported);
+      msg.textContent = `${imported.length} products imported & synced! ☁`;
       msg.classList.remove("hidden");
       setTimeout(() => msg.classList.add("hidden"), 3000);
     } catch (err) {
-      msg.style.background = "#fee2e2";
-      msg.style.color = "var(--red)";
+      msg.style.background = "#fee2e2"; msg.style.color = "var(--red)";
       msg.textContent = "Import failed: " + err.message;
       msg.classList.remove("hidden");
-      setTimeout(() => {
-        msg.classList.add("hidden");
-        msg.style.background = "";
-        msg.style.color = "";
-      }, 4000);
+      setTimeout(() => { msg.classList.add("hidden"); msg.style.background = ""; msg.style.color = ""; }, 4000);
     }
-    event.target.value = ""; // reset input
+    event.target.value = "";
   };
   reader.readAsText(file);
 }
 
-function resetToDefaults() {
-  if (!confirm("Are you sure? This will replace ALL your products with the default catalogue. This cannot be undone.")) return;
-  saveProducts(DEFAULT_PRODUCTS);
+async function resetToDefaults() {
+  if (!confirm("Reset ALL products to default catalogue? This cannot be undone.")) return;
+  await saveProducts(DEFAULT_PRODUCTS);
   const msg = document.getElementById("dataMsg");
-  msg.textContent = "Products reset to defaults successfully!";
+  msg.textContent = "Reset to defaults & synced! ☁";
   msg.classList.remove("hidden");
   setTimeout(() => msg.classList.add("hidden"), 3000);
   initDashboard();

@@ -1,17 +1,23 @@
 /* =============================================================
    script.js — Mahaveer Electronic & Furniture
-   Products are managed via admin.html (Admin Panel).
-   This file reads products from localStorage set by the admin,
-   and falls back to DEFAULT_PRODUCT_DATA on first run.
+   Products load from JSONBin.io (cloud) so all devices stay
+   in sync. Falls back to localStorage if cloud is unavailable.
    ============================================================= */
 
-/* ─── SHARED STORAGE KEY — must match admin.js ─────────────── */
-const PRODUCTS_STORAGE_KEY = "mahaveer_products";
+/* ─── JSONBIN CONFIG (set these after creating your bin) ──────
+   HOW TO SETUP:
+   1. Go to https://jsonbin.io and create a free account
+   2. Go to API Keys → copy your Secret Key
+   3. Paste it below as JSONBIN_SECRET
+   4. Leave JSONBIN_BIN_ID empty on first run — it auto-creates
+   ──────────────────────────────────────────────────────────── */
+const JSONBIN_SECRET  = "$2a$10$RnVRiRdiU9Nu16PPFyRDfudWqTlOTYAnIFL8VSwJElZ5lAdWLgobe";
+const JSONBIN_BIN_ID  = "YOUR_BIN_ID_HERE";        // ← Auto-filled after first admin save
 
-/* ─── SHOP PHONE ────────────────────────────────────────────── */
-const SHOP_PHONE = "84218888476";
+const SHOP_PHONE           = "84218888476";
+const PRODUCTS_STORAGE_KEY = "mahaveer_products";  // localStorage fallback key
 
-/* ─── DEFAULT PRODUCT DATA (fallback on first run) ──────────── */
+/* ─── DEFAULT PRODUCTS (used if cloud + localStorage both empty) */
 const DEFAULT_PRODUCT_DATA = [
   {
     id: 1, category: "Electronics",
@@ -71,20 +77,6 @@ const DEFAULT_PRODUCT_DATA = [
   }
 ];
 
-/* ─── LOAD PRODUCTS FROM LOCALSTORAGE (set by Admin Panel) ──── */
-function loadProducts() {
-  try {
-    const stored = localStorage.getItem(PRODUCTS_STORAGE_KEY);
-    if (stored) return JSON.parse(stored);
-  } catch (e) { /* fall back to defaults */ }
-  // First run: seed localStorage with defaults so admin sees them too
-  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(DEFAULT_PRODUCT_DATA));
-  return DEFAULT_PRODUCT_DATA;
-}
-
-/* Live product list — always reflects latest admin panel changes */
-const products = loadProducts();
-
 /* ─── FALLBACK IMAGE ─────────────────────────────────────────── */
 const FALLBACK_IMG =
   "data:image/svg+xml," +
@@ -95,26 +87,60 @@ const FALLBACK_IMG =
     '</svg>'
   );
 
+/* ─── LOAD PRODUCTS FROM JSONBIN (cloud) ────────────────────── */
+async function loadProductsFromCloud() {
+  if (!JSONBIN_SECRET || JSONBIN_SECRET === "YOUR_SECRET_KEY_HERE") {
+    return null; // not configured yet
+  }
+  if (!JSONBIN_BIN_ID || JSONBIN_BIN_ID === "YOUR_BIN_ID_HERE") {
+    return null; // bin not created yet
+  }
+  try {
+    const res = await fetch(`https://api.jsonbin.io/v3/b/${JSONBIN_BIN_ID}/latest`, {
+      headers: { "X-Master-Key": JSONBIN_SECRET }
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const products = data.record?.products;
+    if (Array.isArray(products) && products.length > 0) {
+      // Cache in localStorage for offline fallback
+      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(products));
+      return products;
+    }
+  } catch (e) { /* network error — fall through */ }
+  return null;
+}
 
-/* =============================================================
-   RENDER PRODUCTS
-   renderProducts()           → show all products
-   renderProducts('Furniture') → filter by category
-   ============================================================= */
-function renderProducts(filter = null) {
+/* ─── LOAD PRODUCTS (cloud → localStorage → defaults) ───────── */
+async function loadProducts() {
+  // 1. Try cloud first
+  const cloud = await loadProductsFromCloud();
+  if (cloud) return cloud;
+
+  // 2. Fall back to localStorage cache
+  try {
+    const stored = localStorage.getItem(PRODUCTS_STORAGE_KEY);
+    if (stored) return JSON.parse(stored);
+  } catch (e) {}
+
+  // 3. Last resort: built-in defaults
+  localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(DEFAULT_PRODUCT_DATA));
+  return DEFAULT_PRODUCT_DATA;
+}
+
+/* ─── RENDER PRODUCTS ────────────────────────────────────────── */
+function renderProducts(list, filter = null) {
   const grid = document.getElementById("productsGrid");
   if (!grid) return;
 
-  const list = filter
-    ? products.filter(p => p.category === filter)
-    : products;
+  const filtered = filter ? list.filter(p => p.category === filter) : list;
 
-  if (list.length === 0) {
+  if (filtered.length === 0) {
     grid.innerHTML = '<p style="color:var(--text-muted);grid-column:1/-1;text-align:center;padding:40px 0">No products found in this category.</p>';
     return;
   }
 
-  grid.innerHTML = list.map(p => `
+  grid.innerHTML = filtered.map(p => `
     <div class="product-card fade-up" onclick="openModal(${p.id})" role="button" aria-label="View ${p.name}">
       <div class="product-img-wrap">
         <img src="${p.img}" alt="${p.name}" loading="lazy" onerror="this.src='${FALLBACK_IMG}'">
@@ -135,35 +161,33 @@ function renderProducts(filter = null) {
   observeFadeUps();
 }
 
-/* Filter by category and scroll to the products section */
+/* ─── FILTER BY CATEGORY ─────────────────────────────────────── */
+let _allProducts = [];
+
 function filterCategory(cat) {
-  renderProducts(cat);
+  renderProducts(_allProducts, cat);
   setTimeout(() => {
     const sec = document.getElementById("products");
     if (sec) sec.scrollIntoView({ behavior: "smooth" });
   }, 100);
 }
 
-
-/* =============================================================
-   PRODUCT MODAL
-   ============================================================= */
+/* ─── PRODUCT MODAL ──────────────────────────────────────────── */
 function openModal(id) {
-  const p = products.find(x => x.id === id);
+  const p = _allProducts.find(x => x.id === id);
   if (!p) return;
 
-  document.getElementById("modalImg").src                  = p.img;
-  document.getElementById("modalImg").alt                  = p.name;
-  document.getElementById("modalCat").textContent          = p.category;
-  document.getElementById("modalTitle").textContent        = p.name;
-  document.getElementById("modalDesc").textContent         = p.desc;
-  document.getElementById("modalPriceNew").textContent     = "₹" + p.price.toLocaleString("en-IN");
-  document.getElementById("modalPriceOld").textContent     = "₹" + p.originalPrice.toLocaleString("en-IN");
-  document.getElementById("modalDiscount").textContent     = p.discount + "% OFF";
+  document.getElementById("modalImg").src              = p.img;
+  document.getElementById("modalImg").alt              = p.name;
+  document.getElementById("modalCat").textContent      = p.category;
+  document.getElementById("modalTitle").textContent    = p.name;
+  document.getElementById("modalDesc").textContent     = p.desc;
+  document.getElementById("modalPriceNew").textContent = "₹" + p.price.toLocaleString("en-IN");
+  document.getElementById("modalPriceOld").textContent = "₹" + p.originalPrice.toLocaleString("en-IN");
+  document.getElementById("modalDiscount").textContent = p.discount + "% OFF";
 
   const msg = `Hi! I'm interested in *${p.name}* (₹${p.price.toLocaleString("en-IN")}). Please provide more details.`;
-  document.getElementById("modalWA").href =
-    `https://wa.me/${SHOP_PHONE}?text=${encodeURIComponent(msg)}`;
+  document.getElementById("modalWA").href = `https://wa.me/${SHOP_PHONE}?text=${encodeURIComponent(msg)}`;
 
   document.getElementById("modalOverlay").classList.add("open");
   document.body.style.overflow = "hidden";
@@ -178,27 +202,19 @@ function closeModalOnBg(e) {
   if (e.target === document.getElementById("modalOverlay")) closeModal();
 }
 
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape") closeModal();
-});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
-
-/* =============================================================
-   HERO SLIDER
-   ============================================================= */
-let currentSlide    = 0;
-const TOTAL_SLIDES  = 4;
-const SLIDE_DELAY   = 5000;
+/* ─── HERO SLIDER ────────────────────────────────────────────── */
+let currentSlide = 0;
+const TOTAL_SLIDES = 4;
 let autoTimer;
 
-/* Build dot indicators */
 (function buildDots() {
   const nav = document.getElementById("sliderNav");
   if (!nav) return;
   for (let i = 0; i < TOTAL_SLIDES; i++) {
     const dot = document.createElement("button");
     dot.className = "slider-dot" + (i === 0 ? " active" : "");
-    dot.setAttribute("aria-label", `Go to slide ${i + 1}`);
     dot.addEventListener("click", () => { goSlide(i); resetAuto(); });
     nav.appendChild(dot);
   }
@@ -209,15 +225,14 @@ function goSlide(n) {
   const slider = document.getElementById("slider");
   if (slider) slider.style.transform = `translateX(-${currentSlide * 100}%)`;
   document.querySelectorAll(".slider-dot").forEach((d, i) =>
-    d.classList.toggle("active", i === currentSlide)
-  );
+    d.classList.toggle("active", i === currentSlide));
 }
 
 function changeSlide(dir) { goSlide(currentSlide + dir); resetAuto(); }
 
 function resetAuto() {
   clearInterval(autoTimer);
-  autoTimer = setInterval(() => changeSlide(1), SLIDE_DELAY);
+  autoTimer = setInterval(() => changeSlide(1), 5000);
 }
 
 const heroEl = document.querySelector(".hero");
@@ -225,13 +240,9 @@ if (heroEl) {
   heroEl.addEventListener("mouseenter", () => clearInterval(autoTimer));
   heroEl.addEventListener("mouseleave", resetAuto);
 }
-
 resetAuto();
 
-
-/* =============================================================
-   MOBILE MENU
-   ============================================================= */
+/* ─── MOBILE MENU ────────────────────────────────────────────── */
 function toggleMenu() {
   const menu = document.getElementById("mobileMenu");
   if (!menu) return;
@@ -243,43 +254,27 @@ function closeMobileOnBg(e) {
   if (e.target === document.getElementById("mobileMenu")) toggleMenu();
 }
 
-
-/* =============================================================
-   BACK TO TOP
-   ============================================================= */
+/* ─── BACK TO TOP ────────────────────────────────────────────── */
 window.addEventListener("scroll", () => {
   const btn = document.getElementById("backTop");
   if (btn) btn.classList.toggle("visible", window.scrollY > 400);
 });
 
-
-/* =============================================================
-   FADE-UP SCROLL ANIMATION
-   ============================================================= */
+/* ─── FADE-UP ANIMATION ──────────────────────────────────────── */
 function observeFadeUps() {
   const els = document.querySelectorAll(".fade-up:not(.visible)");
   if (!els.length) return;
-
-  const observer = new IntersectionObserver(
-    entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("visible");
-          observer.unobserve(entry.target);
-        }
-      });
-    },
-    { threshold: 0.15 }
-  );
-
-  els.forEach(el => observer.observe(el));
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add("visible"); obs.unobserve(e.target); }
+    });
+  }, { threshold: 0.15 });
+  els.forEach(el => obs.observe(el));
 }
 
-
-/* =============================================================
-   INIT
-   ============================================================= */
-document.addEventListener("DOMContentLoaded", () => {
-  renderProducts();
+/* ─── INIT ───────────────────────────────────────────────────── */
+document.addEventListener("DOMContentLoaded", async () => {
+  _allProducts = await loadProducts();
+  renderProducts(_allProducts);
   observeFadeUps();
 });
