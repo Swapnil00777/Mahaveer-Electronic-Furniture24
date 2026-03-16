@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel — Mahaveer Electronic & Furniture</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+  <!-- ===== LOGIN SCREEN ===== -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-logo">
+        <div class="login-logo-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        </div>
+        <div>
+          <div class="login-brand">Mahaveer</div>
+          <div class="login-sub">Electronic &amp; Furniture</div>
+        </div>
+      </div>
+      <h2 class="login-title">Admin Panel</h2>
+      <p class="login-desc">Enter your password to manage products and settings.</p>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <div class="password-wrap">
+          <input type="password" id="loginPassword" class="form-input" placeholder="Enter admin password" onkeydown="if(event.key==='Enter')doLogin()">
+          <button class="eye-btn" onclick="togglePasswordVisibility('loginPassword', this)" type="button">
+            <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="login-error" id="loginError"></div>
+      <button class="btn-login" onclick="doLogin()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+        Sign In
+      </button>
+      <a href="index.html" class="back-to-site">← Back to Shop</a>
+    </div>
+  </div>
+
+  <!-- ===== ADMIN DASHBOARD ===== -->
+  <div id="adminPanel" class="admin-panel hidden">
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-logo">
+        <div class="sidebar-logo-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        </div>
+        <div>
+          <div class="sidebar-brand">Mahaveer</div>
+          <div class="sidebar-sub">Admin Panel</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" onclick="showTab('dashboard', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          Dashboard
+        </button>
+        <button class="nav-item" onclick="showTab('products', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
+          Products
+        </button>
+        <button class="nav-item" onclick="showTab('addProduct', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          Add Product
+        </button>
+        <button class="nav-item" onclick="showTab('settings', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 010 14.14M4.93 4.93a10 10 0 000 14.14"/></svg>
+          Settings
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="index.html" target="_blank" class="sidebar-view-site">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          View Live Site
+        </a>
+        <button class="sidebar-logout" onclick="doLogout()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Logout
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+      <!-- Top bar -->
+      <header class="topbar">
+        <button class="hamburger-admin" onclick="toggleSidebar()">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="topbar-title" id="topbarTitle">Dashboard</div>
+        <div class="topbar-right">
+          <div class="admin-badge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Admin
+          </div>
+        </div>
+      </header>
+
+      <!-- ── TAB: DASHBOARD ── -->
+      <div id="tab-dashboard" class="tab-content active">
+        <div class="page-header">
+          <h1 class="page-title">Dashboard</h1>
+          <p class="page-desc">Overview of your shop's product catalogue.</p>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon stat-blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg>
+            </div>
+            <div class="stat-body">
+              <div class="stat-value" id="statTotal">0</div>
+              <div class="stat-label">Total Products</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon stat-orange">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>
+            </div>
+            <div class="stat-body">
+              <div class="stat-value" id="statDiscount">0</div>
+              <div class="stat-label">On Discount</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon stat-green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
+            </div>
+            <div class="stat-body">
+              <div class="stat-value" id="statMinPrice">₹0</div>
+              <div class="stat-label">Lowest Price</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon stat-purple">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+            </div>
+            <div class="stat-body">
+              <div class="stat-value" id="statCategories">0</div>
+              <div class="stat-label">Categories</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="recent-section">
+          <h3 class="section-heading">Recent Products</h3>
+          <div class="table-wrap">
+            <table class="admin-table" id="recentTable">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th>Price</th>
+                  <th>Discount</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="recentTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── TAB: PRODUCTS ── -->
+      <div id="tab-products" class="tab-content">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">All Products</h1>
+            <p class="page-desc">Manage, edit or delete your product listings.</p>
+          </div>
+          <button class="btn-add" onclick="showTab('addProduct', document.querySelector('[onclick*=addProduct]'))">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Add Product
+          </button>
+        </div>
+
+        <!-- Filter bar -->
+        <div class="filter-bar">
+          <input type="text" id="searchInput" class="search-input" placeholder="🔍 Search products…" oninput="renderAdminProducts()">
+          <select id="filterCat" class="filter-select" onchange="renderAdminProducts()">
+            <option value="">All Categories</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th style="width:60px">Image</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>MRP</th>
+                <th>Discount</th>
+                <th style="width:140px">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminTableBody"></tbody>
+          </table>
+        </div>
+        <div id="noProducts" class="no-products hidden">No products match your search.</div>
+      </div>
+
+      <!-- ── TAB: ADD / EDIT PRODUCT ── -->
+      <div id="tab-addProduct" class="tab-content">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title" id="formTitle">Add New Product</h1>
+            <p class="page-desc" id="formDesc">Fill in all fields and click Save.</p>
+          </div>
+        </div>
+
+        <div class="form-card">
+          <input type="hidden" id="editProductId">
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label">Product Name <span class="required">*</span></label>
+              <input type="text" id="fName" class="form-input" placeholder="e.g. Samsung 43&quot; 4K Smart TV">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Category <span class="required">*</span></label>
+              <select id="fCategory" class="form-input">
+                <option value="">— Select Category —</option>
+                <option>Electronics</option>
+                <option>Furniture</option>
+                <option>Speakers</option>
+                <option>Chargers</option>
+                <option>Accessories</option>
+                <option>Mobile Accessories</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Selling Price (₹) <span class="required">*</span></label>
+              <input type="number" id="fPrice" class="form-input" placeholder="e.g. 28999" min="0" oninput="autoDiscount()">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Original MRP (₹) <span class="required">*</span></label>
+              <input type="number" id="fOriginalPrice" class="form-input" placeholder="e.g. 38000" min="0" oninput="autoDiscount()">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Discount %</label>
+              <input type="number" id="fDiscount" class="form-input" placeholder="Auto-calculated or enter manually" min="0" max="99">
+              <small class="form-hint">Auto-fills when you enter both prices above.</small>
+            </div>
+            <div class="form-group full-width">
+              <label class="form-label">Image URL <span class="required">*</span></label>
+              <input type="url" id="fImg" class="form-input" placeholder="https://…" oninput="previewImage()">
+              <small class="form-hint">Paste a direct image link. Recommended: 600×600 px square image.</small>
+            </div>
+            <div class="form-group full-width">
+              <label class="form-label">Description <span class="required">*</span></label>
+              <textarea id="fDesc" class="form-input form-textarea" rows="4" placeholder="Describe the product features, specifications, and benefits…"></textarea>
+            </div>
+          </div>
+
+          <!-- Image Preview -->
+          <div id="imgPreviewWrap" class="img-preview-wrap hidden">
+            <label class="form-label">Image Preview</label>
+            <img id="imgPreview" src="" alt="Preview" class="img-preview">
+          </div>
+
+          <div class="form-actions">
+            <button class="btn-cancel" onclick="cancelForm()">Cancel</button>
+            <button class="btn-save" onclick="saveProduct()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              Save Product
+            </button>
+          </div>
+
+          <div id="formError" class="form-error hidden"></div>
+          <div id="formSuccess" class="form-success hidden"></div>
+        </div>
+      </div>
+
+      <!-- ── TAB: SETTINGS ── -->
+      <div id="tab-settings" class="tab-content">
+        <div class="page-header">
+          <h1 class="page-title">Settings</h1>
+          <p class="page-desc">Manage admin password and product data.</p>
+        </div>
+
+        <div class="settings-grid">
+
+          <!-- Change Password -->
+          <div class="settings-card">
+            <h3 class="settings-card-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+              Change Password
+            </h3>
+            <div class="form-group">
+              <label class="form-label">Current Password</label>
+              <input type="password" id="sCurrent" class="form-input" placeholder="Enter current password">
+            </div>
+            <div class="form-group">
+              <label class="form-label">New Password</label>
+              <input type="password" id="sNew" class="form-input" placeholder="Enter new password">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Confirm New Password</label>
+              <input type="password" id="sConfirm" class="form-input" placeholder="Repeat new password">
+            </div>
+            <div id="pwError" class="form-error hidden"></div>
+            <div id="pwSuccess" class="form-success hidden"></div>
+            <button class="btn-save" style="margin-top:8px" onclick="changePassword()">Update Password</button>
+          </div>
+
+          <!-- Data Management -->
+          <div class="settings-card">
+            <h3 class="settings-card-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+              Data Management
+            </h3>
+            <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:16px;line-height:1.6">
+              Export all products as a JSON backup, or import a previously exported file to restore products.
+            </p>
+            <div class="data-btns">
+              <button class="btn-export" onclick="exportProducts()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Export JSON
+              </button>
+              <label class="btn-import">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Import JSON
+                <input type="file" accept=".json" onchange="importProducts(event)" style="display:none">
+              </label>
+            </div>
+            <div id="dataMsg" class="form-success hidden" style="margin-top:12px"></div>
+          </div>
+
+          <!-- Reset to Defaults -->
+          <div class="settings-card settings-danger">
+            <h3 class="settings-card-title" style="color:#ef4444">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              Danger Zone
+            </h3>
+            <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:16px;line-height:1.6">
+              Reset all products to the original default list. <strong>This cannot be undone.</strong>
+            </p>
+            <button class="btn-danger" onclick="resetToDefaults()">Reset to Default Products</button>
+          </div>
+
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ===== DELETE CONFIRM MODAL ===== -->
+  <div class="modal-overlay" id="deleteModal">
+    <div class="confirm-modal">
+      <div class="confirm-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
+      </div>
+      <h3 class="confirm-title">Delete Product?</h3>
+      <p class="confirm-desc" id="confirmDesc">Are you sure you want to delete this product? This action cannot be undone.</p>
+      <div class="confirm-actions">
+        <button class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
+        <button class="btn-danger" id="confirmDeleteBtn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="admin.js"></script>
+</body>
+</html>
